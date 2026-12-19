@@ -1,0 +1,19 @@
+{
+  "users": [
+    {
+      "firstName": "Osimxon",
+      "lastName": "Nasimov",
+      "email": "osim@gmail.com",
+      "password": "osim123",
+      "id": "KdQk3soGdMg"
+    },
+    {
+      "firstName": "Jahongir",
+      "lastName": "usmanov",
+      "email": "jahon@gmail.com",
+      "password": "123",
+      "id": "OBOQRtXCB-Q"
+    }
+  ],
+  "$schema": "./node_modules/json-server/schema.json"
+}

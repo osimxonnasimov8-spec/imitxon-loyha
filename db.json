@@ -1,0 +1,127 @@
+{
+  "suits": [
+    {
+      "id": "1",
+      "name": "Klassik Qora Kostyum",
+      "category": "Klassik",
+      "price": "1 850 000 so'm",
+      "img": "https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=600"
+    },
+    {
+      "id": "2",
+      "name": "To'q Ko'k Troika Kostyum",
+      "category": "Troika",
+      "price": "2 400 000 so'm",
+      "img": "https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=600"
+    },
+    {
+      "id": "3",
+      "name": "Premium Smoking",
+      "category": "Smoking",
+      "price": "2 900 000 so'm",
+      "img": "https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?w=600"
+    },
+    {
+      "id": "4",
+      "name": "Kulrang Ofis Kostyumi",
+      "category": "Klassik",
+      "price": "1 700 000 so'm",
+      "img": "https://images.unsplash.com/photo-1617137968427-85924c800a22?w=600"
+    },
+    {
+      "name": "sdgf",
+      "category": "Klassik",
+      "price": "545454",
+      "img": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQUddAr50wePkia_qQToZhENIp4PuDrJNcZxv_GiA6YCw&s=10",
+      "id": "wWAWaMiDbT4"
+    },
+    {
+      "name": "Kastim",
+      "category": "Smoking",
+      "price": "500$",
+      "img": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQOSH1IX2-_eAjU8oGCnNBc1ChPlqBMDWI-B9xkQbpwvA&s=10",
+      "id": "budFubiasOA"
+    }
+  ],
+  "orders": [
+    {
+      "suitName": "To'q Ko'k Troika Kostyum (1 ta)",
+      "price": "2 405 000 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 7:40:49 PM",
+      "id": "ZOELQVhkY3E"
+    },
+    {
+      "userEmail": "osim@gmail.com",
+      "userName": "Osimxon Nasimov",
+      "suitName": "Klassik Qora Kostyum (1 ta)",
+      "price": "1 855 000 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 7:48:12 PM",
+      "id": "auch-Q4iDVs"
+    },
+    {
+      "userEmail": "osim@gmail.com",
+      "userName": "Osimxon Nasimov",
+      "suitName": "fsdf (1 ta)",
+      "price": "5 000 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 8:29:56 PM",
+      "id": "bATxfvZghJM"
+    },
+    {
+      "userEmail": "osim@gmail.com",
+      "userName": "Osimxon Nasimov",
+      "suitName": "Kastim Klassik (2 ta)",
+      "price": "5 240 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 8:38:56 PM",
+      "id": "DlRal8eHQ7U"
+    },
+    {
+      "userEmail": "osim@gmail.com",
+      "userName": "Osimxon Nasimov",
+      "suitName": "Kastim Klassik (1 ta)",
+      "price": "5 120 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 8:39:16 PM",
+      "id": "uteb2njvC5A"
+    },
+    {
+      "userEmail": "osim@gmail.com",
+      "userName": "Osimxon Nasimov",
+      "suitName": "Kastim Klassik (1 ta)",
+      "price": "5 120 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 8:40:29 PM",
+      "id": "R2bCC92pHIM"
+    },
+    {
+      "userEmail": "osim@gmail.com",
+      "userName": "Osimxon Nasimov",
+      "suitName": "Kastim Klassik (3 ta)",
+      "price": "5 360 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 8:40:49 PM",
+      "id": "L_felHQhp2M"
+    },
+    {
+      "userEmail": "osim@gmail.com",
+      "userName": "Osimxon Nasimov",
+      "suitName": "Kastim Klassik (1 ta)",
+      "price": "5 120 so'm",
+      "address": "Namangan shahar, Xamza Kalsavoy",
+      "status": "Yig'ilyapti",
+      "date": "11/27/2026, 8:41:44 PM",
+      "id": "x11mMx7sdo8"
+    }
+  ],
+  "$schema": "./node_modules/json-server/schema.json"
+}
