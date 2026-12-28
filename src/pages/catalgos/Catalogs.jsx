@@ -1,8 +1,17 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { API_URL } from '../../config/api'
 import { fetchAllReviews, createReview } from '../../utils/reviewsApi'
 
 const defaultCategories = ['Hammasi', 'Klassik', 'Troika', 'Smoking', 'Yozgi']
+
+function safeParseJson(raw, fallback) {
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw)
+  } catch (_) {
+    return fallback
+  }
+}
 
 function parsePriceValue(price) {
   if (typeof price === 'number') return price
@@ -34,16 +43,25 @@ function Catalogs({
   const [loading, setLoading] = useState(true)
   const [selectedSuit, setSelectedSuit] = useState(null)
 
+  const [switchingCat, setSwitchingCat] = useState('')
+  const [switchingSuitId, setSwitchingSuitId] = useState(null)
+
   const [reviews, setReviews] = useState([])
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewText, setReviewText] = useState('')
   const [reviewAuthor, setReviewAuthor] = useState('')
   const [reviewMsg, setReviewMsg] = useState('')
 
+  const catTimerRef = useRef(null)
+  const suitTimerRef = useRef(null)
+  const msgTimerRef = useRef(null)
+
   useEffect(() => {
+    const controller = new AbortController()
     setLoading(true)
-    fetch(`${API_URL}/suits`)
-      .then((res) => res.json())
+
+    fetch(`${API_URL}/suits`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         setSuits(Array.isArray(data) ? data : [])
         setLoading(false)
@@ -52,30 +70,71 @@ function Catalogs({
         setSuits([])
         setLoading(false)
       })
+
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
-    fetchAllReviews().then((list) => {
-      setReviews(Array.isArray(list) ? list : [])
-    })
+    let active = true
+    fetchAllReviews()
+      .then((list) => {
+        if (active) setReviews(Array.isArray(list) ? list : [])
+      })
+      .catch(() => {
+        if (active) setReviews([])
+      })
+    return () => {
+      active = false
+    }
   }, [])
 
   useEffect(() => {
-    const savedUser =
-      user ||
-      (() => {
-        try {
-          return JSON.parse(localStorage.getItem('user') || 'null')
-        } catch (_) {
-          return null
-        }
-      })()
-    const name = `${savedUser?.firstName || ''} ${savedUser?.lastName || ''}`
-      .trim() || savedUser?.firstName || ''
+    const savedUser = user || safeParseJson(localStorage.getItem('user'), null)
+    const name =
+      `${savedUser?.firstName || ''} ${savedUser?.lastName || ''}`.trim() ||
+      savedUser?.firstName ||
+      ''
     if (name && !reviewAuthor) {
       setReviewAuthor(name)
     }
-  }, [user, selectedSuit])
+  }, [user, selectedSuit, reviewAuthor])
+
+  useEffect(() => {
+    return () => {
+      if (catTimerRef.current) clearTimeout(catTimerRef.current)
+      if (suitTimerRef.current) clearTimeout(suitTimerRef.current)
+      if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
+    }
+  }, [])
+
+  const showReviewMessage = (text) => {
+    setReviewMsg(text)
+    if (msgTimerRef.current) clearTimeout(msgTimerRef.current)
+    msgTimerRef.current = setTimeout(() => setReviewMsg(''), 2500)
+  }
+
+  const handleSelectCategory = (cat) => {
+    if (cat === selectedCategory || switchingCat) return
+    if (catTimerRef.current) clearTimeout(catTimerRef.current)
+
+    setSwitchingCat(cat)
+    catTimerRef.current = setTimeout(() => {
+      setSelectedCategory(cat)
+      setSwitchingCat('')
+    }, 350)
+  }
+
+  const handleOpenSuit = (item, displayPrice) => {
+    if (switchingSuitId !== null) return
+    if (suitTimerRef.current) clearTimeout(suitTimerRef.current)
+
+    setSwitchingSuitId(item.id)
+    suitTimerRef.current = setTimeout(() => {
+      setSwitchingSuitId(null)
+      setSelectedSuit({ ...item, displayPrice })
+      setReviewMsg('')
+    }, 450)
+  }
 
   const filteredSuits = suits.filter((item) => {
     const matchCategory =
@@ -110,16 +169,7 @@ function Catalogs({
     const cleanText = reviewText.trim()
     if (!cleanText) return
 
-    const savedUser =
-      user ||
-      (() => {
-        try {
-          return JSON.parse(localStorage.getItem('user') || 'null')
-        } catch (_) {
-          return null
-        }
-      })()
-
+    const savedUser = user || safeParseJson(localStorage.getItem('user'), null)
     const authorName =
       reviewAuthor.trim() ||
       `${savedUser?.firstName || ''} ${savedUser?.lastName || ''}`.trim() ||
@@ -137,12 +187,17 @@ function Catalogs({
       date: new Date().toLocaleDateString()
     }
 
-    const updated = await createReview(newReview)
-    setReviews(updated)
-    setReviewText('')
-    setReviewRating(5)
-    setReviewMsg("Sharhingiz qo'shildi!")
-    setTimeout(() => setReviewMsg(''), 2500)
+    try {
+      const updated = await createReview(newReview)
+      if (Array.isArray(updated)) {
+        setReviews(updated)
+      }
+      setReviewText('')
+      setReviewRating(5)
+      showReviewMessage("Sharhingiz qo'shildi!")
+    } catch (_) {
+      showReviewMessage("Sharhni saqlab bo'lmadi.")
+    }
   }
 
   const modalSizes = selectedSuit
@@ -159,44 +214,62 @@ function Catalogs({
       <h1 className="catalog-title">Kostyum-Shimlar Katalogi</h1>
 
       <div className="catalog-filters">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={
-              selectedCategory === cat ? 'filter-btn active' : 'filter-btn'
-            }
-            onClick={() => setSelectedCategory(cat)}
-          >
-            {cat}
-          </button>
-        ))}
+        {categories.map((cat) => {
+          const isSwitching = switchingCat === cat
+          return (
+            <button
+              key={cat}
+              type="button"
+              disabled={Boolean(switchingCat)}
+              className={
+                selectedCategory === cat ? 'filter-btn active' : 'filter-btn'
+              }
+              onClick={() => handleSelectCategory(cat)}
+            >
+              {isSwitching ? 'Yuklanmoqda...' : cat}
+            </button>
+          )
+        })}
       </div>
 
-      {loading ? (
+      {loading || switchingCat ? (
         <p style={{ textAlign: 'center' }}>Yuklanmoqda...</p>
       ) : filteredSuits.length === 0 ? (
-        <p style={{ textAlign: 'center' }}>Bu bo'limda mahsulot topilmadi.</p>
+        <p style={{ textAlign: 'center' }}>Bu bo&apos;limda mahsulot topilmadi.</p>
       ) : (
         <div className="catalog-grid">
           {filteredSuits.map((item) => {
             const isLiked = wishlist.some((w) => w.id === item.id)
             const hasDiscount = Number(item.discount) > 0
             const displayPrice = formatPriceValue(item.price, item.discount)
+            const isSwitching = switchingSuitId === item.id
 
             return (
               <div
                 key={item.id}
                 className="catalog-card"
-                onClick={() => {
-                  setSelectedSuit({
-                    ...item,
-                    displayPrice
-                  })
-                  setReviewMsg('')
-                }}
-                style={{ cursor: 'pointer' }}
+                onClick={() => handleOpenSuit(item, displayPrice)}
+                style={{ cursor: 'pointer', position: 'relative' }}
               >
+                {isSwitching && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      zIndex: 5,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background: 'rgba(9, 13, 22, 0.72)',
+                      color: '#f0cf6b',
+                      fontWeight: 700,
+                      borderRadius: 'inherit'
+                    }}
+                  >
+                    Yuklanmoqda...
+                  </div>
+                )}
+
                 <img src={item.img} alt={item.name} />
                 <div className="catalog-card-body">
                   <div className="catalog-badge-row">
@@ -284,7 +357,14 @@ function Catalogs({
                 marginBottom: '12px'
               }}
             >
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '8px',
+                  alignItems: 'center',
+                  flexWrap: 'wrap'
+                }}
+              >
                 <span className="catalog-badge">{selectedSuit.category}</span>
                 {Number(selectedSuit.discount) > 0 && (
                   <span className="promo-badge">-{selectedSuit.discount}% AKSIYA</span>
@@ -425,11 +505,11 @@ function Catalogs({
                     color: '#f8fafc'
                   }}
                 >
-                  <option value={5}>★★★★★ (5 - A'lo)</option>
-                  <option value={4}>★★★★☆ (4 - Yaxshi)</option>
-                  <option value={3}>★★★☆☆ (3 - Qoniqarli)</option>
-                  <option value={2}>★★☆☆☆ (2 - Past)</option>
-                  <option value={1}>★☆☆☆☆ (1 - Yomon)</option>
+                  <option value={5}>5 - A&apos;lo</option>
+                  <option value={4}>4 - Yaxshi</option>
+                  <option value={3}>3 - Qoniqarli</option>
+                  <option value={2}>2 - Past</option>
+                  <option value={1}>1 - Yomon</option>
                 </select>
 
                 <textarea

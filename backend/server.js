@@ -3,11 +3,17 @@ const cors = require('cors')
 const fs = require('fs')
 
 const app = express()
+const PORT = 5000
+
 app.use(cors())
 app.use(express.json())
 
 const SUITS_FILE = './suits.json'
 const ORDERS_FILE = './orders.json'
+const USERS_FILE = './users.json'
+const REVIEWS_FILE = './reviews.json'
+const CATEGORIES_FILE = './categories.json'
+const SETTINGS_FILE = './settings.json'
 
 const defaultSuits = [
   {
@@ -54,12 +60,29 @@ const defaultSuits = [
   }
 ]
 
+const defaultCategories = [
+  { id: 1, name: 'Klassik' },
+  { id: 2, name: 'Troika' },
+  { id: 3, name: 'Smoking' },
+  { id: 4, name: 'Yozgi' }
+]
+
+const defaultSettings = {
+  storeName: 'AURA CLASSIC',
+  phone: '',
+  currency: "so'm"
+}
+
 const readData = (file, defaultData) => {
   if (!fs.existsSync(file)) {
     fs.writeFileSync(file, JSON.stringify(defaultData, null, 2))
     return defaultData
   }
-  return JSON.parse(fs.readFileSync(file, 'utf-8'))
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf-8'))
+  } catch (_) {
+    return defaultData
+  }
 }
 
 const writeData = (file, data) => {
@@ -68,6 +91,10 @@ const writeData = (file, data) => {
 
 let suits = readData(SUITS_FILE, defaultSuits)
 let orders = readData(ORDERS_FILE, [])
+let users = readData(USERS_FILE, [])
+let reviews = readData(REVIEWS_FILE, [])
+let categories = readData(CATEGORIES_FILE, defaultCategories)
+let settings = readData(SETTINGS_FILE, defaultSettings)
 
 app.get('/api/suits', (req, res) => {
   res.json(suits)
@@ -83,7 +110,7 @@ app.post('/api/suits', (req, res) => {
   }
   suits.push(newSuit)
   writeData(SUITS_FILE, suits)
-  res.json(newSuit)
+  res.status(201).json(newSuit)
 })
 
 app.delete('/api/suits/:id', (req, res) => {
@@ -93,4 +120,94 @@ app.delete('/api/suits/:id', (req, res) => {
   res.json({ message: "O'chirildi" })
 })
 
-app.post
+app.get('/api/orders', (req, res) => {
+  res.json(orders)
+})
+
+app.post('/api/orders', (req, res) => {
+  const payload = Array.isArray(req.body) ? req.body : [req.body]
+  orders = [...payload, ...orders]
+  writeData(ORDERS_FILE, orders)
+  res.status(201).json(orders)
+})
+
+app.get('/api/users', (req, res) => {
+  res.json(users)
+})
+
+const handleRegister = (req, res) => {
+  const { firstName, lastName, email, password } = req.body || {}
+
+  if (!email || !password) {
+    return res.status(400).json({ message: "Email va parol majburiy" })
+  }
+
+  const exists = users.some(
+    (u) => String(u.email).toLowerCase() === String(email).toLowerCase()
+  )
+  if (exists) {
+    return res.status(409).json({ message: "Bu email allaqachon ro'yxatdan o'tgan" })
+  }
+
+  const newUser = {
+    id: Date.now(),
+    firstName: firstName || '',
+    lastName: lastName || '',
+    email,
+    password
+  }
+
+  users.push(newUser)
+  writeData(USERS_FILE, users)
+  res.status(201).json(newUser)
+}
+
+app.post('/api/register', handleRegister)
+app.post('/api/users', handleRegister)
+
+app.post('/api/login', (req, res) => {
+  const { email, password } = req.body || {}
+  const user = users.find(
+    (u) =>
+      String(u.email).toLowerCase() === String(email).toLowerCase() &&
+      String(u.password) === String(password)
+  )
+
+  if (!user) {
+    return res.status(401).json({ message: "Email yoki parol noto'g'ri" })
+  }
+
+  res.json(user)
+})
+
+app.get('/api/reviews', (req, res) => {
+  res.json(reviews)
+})
+
+app.post('/api/reviews', (req, res) => {
+  const newReview = {
+    id: Date.now(),
+    ...req.body
+  }
+  reviews.unshift(newReview)
+  writeData(REVIEWS_FILE, reviews)
+  res.status(201).json(newReview)
+})
+
+app.get('/api/categories', (req, res) => {
+  res.json(categories)
+})
+
+app.get('/api/settings', (req, res) => {
+  res.json(settings)
+})
+
+app.put('/api/settings', (req, res) => {
+  settings = { ...settings, ...req.body }
+  writeData(SETTINGS_FILE, settings)
+  res.json(settings)
+})
+
+app.listen(PORT, () => {
+  console.log(`Server ishga tushdi: http://localhost:${PORT}`)
+})

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   FiHome,
@@ -7,10 +7,9 @@ import {
   FiUser,
   FiSearch
 } from 'react-icons/fi'
+import './mobileNav.css'
 
 const CATALOG_PATH = '/catalgos'
-
-import "./mobileNav.css"
 
 const mainTabs = [
   { to: '/', label: 'Bosh sahifa', Icon: FiHome },
@@ -26,6 +25,7 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
   const pillRef = useRef(null)
   const itemRefs = useRef([])
   const scrubbingRef = useRef(false)
+  const didScrubMoveRef = useRef(false)
   const hoverIndexRef = useRef(-1)
   const focusTimerRef = useRef(null)
   const pulseTimerRef = useRef(null)
@@ -39,14 +39,19 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
     opacity: 0
   })
 
-  const resolvedCartCount =
-    cartCount !== undefined ? Number(cartCount) || 0 : (Array.isArray(cart) ? cart.length : 0)
-  const resolvedWishlistCount =
-    wishlistCount !== undefined
-      ? Number(wishlistCount) || 0
-      : Array.isArray(wishlist)
-      ? wishlist.length
-      : 0
+  const resolvedCartCount = useMemo(() => {
+    if (cartCount !== undefined) return Number(cartCount) || 0
+    if (!Array.isArray(cart)) return 0
+    return cart.reduce(
+      (sum, item) => sum + (Number(item?.qty ?? item?.quantity) || 1),
+      0
+    )
+  }, [cart, cartCount])
+
+  const resolvedWishlistCount = useMemo(() => {
+    if (wishlistCount !== undefined) return Number(wishlistCount) || 0
+    return Array.isArray(wishlist) ? wishlist.length : 0
+  }, [wishlist, wishlistCount])
 
   const activeIndex = mainTabs.findIndex((item) =>
     item.to === '/' ? pathname === '/' : pathname.startsWith(item.to)
@@ -121,6 +126,7 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
     pill.setPointerCapture?.(e.pointerId)
 
     scrubbingRef.current = true
+    didScrubMoveRef.current = false
     setIsScrubbing(true)
 
     const idx = getIndexFromClientX(e.clientX)
@@ -131,6 +137,7 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
 
   const handlePointerMove = (e) => {
     if (!scrubbingRef.current) return
+    didScrubMoveRef.current = true
     const idx = getIndexFromClientX(e.clientX)
     if (idx !== hoverIndexRef.current) {
       hoverIndexRef.current = idx
@@ -141,7 +148,9 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
 
   const finishScrub = () => {
     if (!scrubbingRef.current) return
+    const moved = didScrubMoveRef.current
     scrubbingRef.current = false
+    didScrubMoveRef.current = false
     setIsScrubbing(false)
 
     const targetIdx =
@@ -152,7 +161,7 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
     const targetItem = mainTabs[targetIdx]
     if (targetItem) {
       syncThumbToIndex(targetIdx)
-      if (targetItem.to !== pathname) {
+      if (moved && targetItem.to !== pathname) {
         navigate(targetItem.to)
       }
     }
@@ -164,6 +173,19 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
     return 0
   }
 
+  const focusSearchInput = () => {
+    const searchInput =
+      document.querySelector('.mobile-search') ||
+      document.querySelector('.desktop-search .search-inp') ||
+      document.querySelector('input[type="search"]') ||
+      document.querySelector('.search-inp')
+
+    if (searchInput) {
+      searchInput.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      searchInput.focus({ preventScroll: true })
+    }
+  }
+
   const handleCatalogClick = (e) => {
     e.preventDefault()
     setOrbPulse(true)
@@ -171,20 +193,11 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
     pulseTimerRef.current = setTimeout(() => setOrbPulse(false), 380)
 
     if (pathname !== CATALOG_PATH) {
-      navigate(CATALOG_PATH)
+      navigate(CATALOG_PATH, { state: { focusSearch: true } })
     }
 
     if (focusTimerRef.current) clearTimeout(focusTimerRef.current)
-    focusTimerRef.current = setTimeout(() => {
-      const searchInput =
-        document.querySelector('.mobile-search') ||
-        document.querySelector('.search-inp') ||
-        document.querySelector('input[type="search"]') ||
-        document.querySelector('input[placeholder*="Qidir"]')
-      if (searchInput && window.innerWidth <= 768) {
-        searchInput.focus()
-      }
-    }, 180)
+    focusTimerRef.current = setTimeout(focusSearchInput, 180)
   }
 
   return (
@@ -225,7 +238,9 @@ function MobileNav({ cart = [], wishlist = [], cartCount, wishlistCount }) {
               href={item.to}
               onClick={(e) => {
                 e.preventDefault()
-                navigate(item.to)
+                if (item.to !== pathname) {
+                  navigate(item.to)
+                }
               }}
               className={`m-link ${isCurrent ? 'active' : ''} ${
                 isHovered ? 'is-hover' : ''

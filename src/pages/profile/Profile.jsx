@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { FiCamera, FiPhone, FiStar } from 'react-icons/fi'
 import { API_URL } from '../../config/api'
 import {
   fetchAllReviews,
@@ -9,13 +10,40 @@ import {
 } from '../../utils/reviewsApi'
 import './profile.css'
 
+function safeParseJson(raw, fallback) {
+  if (!raw) return fallback
+  try {
+    return JSON.parse(raw)
+  } catch (_) {
+    return fallback
+  }
+}
+
+function sanitizeName(value) {
+  return String(value || '')
+    .replace(/[^A-Za-zА-Яа-яЁёЎўҚқҒғҲҳʻ’'\-\s]/g, '')
+    .slice(0, 15)
+}
+
+function sanitizePhone(value) {
+  return String(value || '')
+    .replace(/\D/g, '')
+    .slice(0, 15)
+}
+
 function Profile({ user, setUser, isAdmin }) {
   const navigate = useNavigate()
+  const toastTimerRef = useRef(null)
+
   const [activeTab, setActiveTab] = useState('info')
 
-  const [firstName, setFirstName] = useState(user?.firstName || '')
-  const [lastName, setLastName] = useState(user?.lastName || '')
-  const [phone, setPhone] = useState(user?.phone || '')
+  const [firstName, setFirstName] = useState(() =>
+    sanitizeName(user?.firstName || '')
+  )
+  const [lastName, setLastName] = useState(() =>
+    sanitizeName(user?.lastName || '')
+  )
+  const [phone, setPhone] = useState(() => sanitizePhone(user?.phone || ''))
   const [avatar, setAvatar] = useState(user?.avatar || '')
   const [savedMsg, setSavedMsg] = useState('')
 
@@ -28,14 +56,16 @@ function Profile({ user, setUser, isAdmin }) {
   const [adminReplyInputs, setAdminReplyInputs] = useState({})
 
   useEffect(() => {
-    setFirstName(user?.firstName || '')
-    setLastName(user?.lastName || '')
-    setPhone(user?.phone || '')
+    setFirstName(sanitizeName(user?.firstName || ''))
+    setLastName(sanitizeName(user?.lastName || ''))
+    setPhone(sanitizePhone(user?.phone || ''))
     setAvatar(user?.avatar || '')
   }, [user])
 
   useEffect(() => {
-    fetch(`${API_URL}/suits`)
+    const controller = new AbortController()
+
+    fetch(`${API_URL}/suits`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         const list = Array.isArray(data) ? data : []
@@ -44,11 +74,18 @@ function Profile({ user, setUser, isAdmin }) {
           setSelectedSuitId((prev) => prev || String(list[0].id))
         }
       })
-      .catch(() => setSuits([]))
+      .catch((err) => {
+        if (err.name !== 'AbortError') setSuits([])
+      })
+
+    return () => controller.abort()
   }, [])
 
   useEffect(() => {
+    let active = true
+
     fetchAllReviews().then((list) => {
+      if (!active) return
       const arr = Array.isArray(list) ? list : []
       setReviews(arr)
       const nextReplies = {}
@@ -57,6 +94,16 @@ function Profile({ user, setUser, isAdmin }) {
       })
       setAdminReplyInputs(nextReplies)
     })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
   }, [])
 
   const fullName =
@@ -64,7 +111,15 @@ function Profile({ user, setUser, isAdmin }) {
 
   const showToast = (text) => {
     setSavedMsg(text)
-    setTimeout(() => setSavedMsg(''), 2500)
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => setSavedMsg(''), 2500)
+  }
+
+  const persistUser = (nextUser) => {
+    localStorage.setItem('user', JSON.stringify(nextUser))
+    if (typeof setUser === 'function') {
+      setUser(nextUser)
+    }
   }
 
   const handleAvatarChange = (e) => {
@@ -76,16 +131,13 @@ function Profile({ user, setUser, isAdmin }) {
       const base64 = reader.result
       setAvatar(base64)
       const updatedUser = {
-        ...(user || {}),
-        firstName,
-        lastName,
-        phone,
+        ...(user || safeParseJson(localStorage.getItem('user'), {})),
+        firstName: sanitizeName(firstName).trim(),
+        lastName: sanitizeName(lastName).trim(),
+        phone: sanitizePhone(phone),
         avatar: base64
       }
-      localStorage.setItem('user', JSON.stringify(updatedUser))
-      if (typeof setUser === 'function') {
-        setUser(updatedUser)
-      }
+      persistUser(updatedUser)
       showToast('Profil rasmi saqlandi!')
     }
     reader.readAsDataURL(file)
@@ -93,17 +145,22 @@ function Profile({ user, setUser, isAdmin }) {
 
   const handleSaveInfo = (e) => {
     e.preventDefault()
+    const cleanFirst = sanitizeName(firstName).trim()
+    const cleanLast = sanitizeName(lastName).trim()
+    const cleanPhone = sanitizePhone(phone)
+
+    setFirstName(cleanFirst)
+    setLastName(cleanLast)
+    setPhone(cleanPhone)
+
     const updatedUser = {
-      ...(user || {}),
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      phone: phone.trim(),
+      ...(user || safeParseJson(localStorage.getItem('user'), {})),
+      firstName: cleanFirst,
+      lastName: cleanLast,
+      phone: cleanPhone,
       avatar
     }
-    localStorage.setItem('user', JSON.stringify(updatedUser))
-    if (typeof setUser === 'function') {
-      setUser(updatedUser)
-    }
+    persistUser(updatedUser)
     showToast("Ma'lumotlar saqlandi!")
   }
 
@@ -181,7 +238,9 @@ function Profile({ user, setUser, isAdmin }) {
               {fullName.charAt(0).toUpperCase()}
             </div>
           )}
-          <span className="profile-avatar-badge">📷</span>
+          <span className="profile-avatar-badge" aria-hidden="true">
+            <FiCamera className="profile-badge-icon" />
+          </span>
           <input
             type="file"
             accept="image/*"
@@ -192,7 +251,12 @@ function Profile({ user, setUser, isAdmin }) {
 
         <div>
           <h1 className="profile-name">{fullName}</h1>
-          {phone && <p className="profile-phone-sub">📞 {phone}</p>}
+          {phone && (
+            <p className="profile-phone-sub">
+              <FiPhone className="profile-inline-icon" aria-hidden="true" />
+              <span>{phone}</span>
+            </p>
+          )}
         </div>
       </div>
 
@@ -215,7 +279,7 @@ function Profile({ user, setUser, isAdmin }) {
           className={activeTab === 'info' ? 'profile-item active' : 'profile-item'}
           onClick={() => setActiveTab('info')}
         >
-          Ma'lumotlarim
+          Ma&apos;lumotlarim
         </button>
 
         <button
@@ -224,7 +288,7 @@ function Profile({ user, setUser, isAdmin }) {
           onClick={() => setActiveTab('reviews')}
         >
           <span>Sharhlar ({reviews.length})</span>
-          <span className="profile-dot"></span>
+          <span className="profile-dot" />
         </button>
 
         <button
@@ -264,33 +328,37 @@ function Profile({ user, setUser, isAdmin }) {
 
       {activeTab === 'info' && (
         <form className="profile-box" onSubmit={handleSaveInfo}>
-          <h3>Shaxsiy ma'lumotlar</h3>
+          <h3>Shaxsiy ma&apos;lumotlar</h3>
 
           <label className="profile-label">Ism</label>
           <input
             type="text"
-            className="profile-input"
+            className="profile-input profile-compact-input"
+            maxLength={15}
             value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-            placeholder="Ismingiz"
+            onChange={(e) => setFirstName(sanitizeName(e.target.value))}
+            placeholder="Ismingiz (max 15)"
           />
 
           <label className="profile-label">Familiya</label>
           <input
             type="text"
-            className="profile-input"
+            className="profile-input profile-compact-input"
+            maxLength={15}
             value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
-            placeholder="Familiyangiz"
+            onChange={(e) => setLastName(sanitizeName(e.target.value))}
+            placeholder="Familiyangiz (max 15)"
           />
 
           <label className="profile-label">Telefon raqam</label>
           <input
             type="tel"
-            className="profile-input"
+            inputMode="numeric"
+            maxLength={15}
+            className="profile-input profile-compact-input"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+998 90 123 45 67"
+            onChange={(e) => setPhone(sanitizePhone(e.target.value))}
+            placeholder="998901234567"
           />
 
           <p className="profile-email-line">
@@ -307,7 +375,7 @@ function Profile({ user, setUser, isAdmin }) {
         <div className="profile-box">
           <h3>Sharhlar ({reviews.length})</h3>
 
-          <form onSubmit={handleAddReview} style={{ marginBottom: '16px' }}>
+          <form className="profile-review-form" onSubmit={handleAddReview}>
             <label className="profile-label">Mahsulotni tanlang</label>
             <select
               className="profile-input"
@@ -332,11 +400,11 @@ function Profile({ user, setUser, isAdmin }) {
               value={reviewRating}
               onChange={(e) => setReviewRating(e.target.value)}
             >
-              <option value={5}>★★★★★ (5 - A'lo)</option>
-              <option value={4}>★★★★☆ (4 - Yaxshi)</option>
-              <option value={3}>★★★☆☆ (3 - Qoniqarli)</option>
-              <option value={2}>★★☆☆☆ (2 - Past)</option>
-              <option value={1}>★☆☆☆☆ (1 - Yomon)</option>
+              <option value={5}>5 - A&apos;lo</option>
+              <option value={4}>4 - Yaxshi</option>
+              <option value={3}>3 - Qoniqarli</option>
+              <option value={2}>2 - Past</option>
+              <option value={1}>1 - Yomon</option>
             </select>
 
             <label className="profile-label">Sharh matni</label>
@@ -359,57 +427,46 @@ function Profile({ user, setUser, isAdmin }) {
           </form>
 
           {reviews.length === 0 ? (
-            <p>Hozircha sharhlar yo'q. Birinchi bo'lib fikr qoldiring!</p>
+            <p>Hozircha sharhlar yo&apos;q. Birinchi bo&apos;lib fikr qoldiring!</p>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div className="profile-reviews-list">
               {reviews.map((rev) => {
                 const authorLabel = rev.author || 'Foydalanuvchi'
+                const ratingNum = Math.min(5, Math.max(1, Number(rev.rating) || 5))
+
                 return (
-                  <div
-                    key={rev.id}
-                    style={{
-                      padding: '12px',
-                      borderRadius: '10px',
-                      border: '1px solid #cbd5e1'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                  <div key={rev.id} className="profile-review-card">
+                    <div className="profile-review-top">
                       <strong>{authorLabel}</strong>
-                      <span>
-                        {'★'.repeat(Number(rev.rating) || 5)}
-                        {'☆'.repeat(5 - (Number(rev.rating) || 5))}
+                      <span className="profile-stars" aria-label={`${ratingNum} yulduz`}>
+                        {Array.from({ length: 5 }, (_, idx) => (
+                          <FiStar
+                            key={idx}
+                            className={
+                              idx < ratingNum
+                                ? 'profile-star is-filled'
+                                : 'profile-star'
+                            }
+                          />
+                        ))}
                       </span>
                     </div>
 
-                    <div style={{ fontSize: '12px', opacity: 0.85, marginTop: '4px' }}>
+                    <div className="profile-review-product">
                       Mahsulot: <strong>{rev.product || 'Mahsulot'}</strong>
                     </div>
 
-                    <p style={{ margin: '8px 0' }}>{rev.text}</p>
+                    <p className="profile-review-text">{rev.text}</p>
 
                     {rev.adminReply && (
-                      <p
-                        style={{
-                          margin: '6px 0',
-                          padding: '8px',
-                          borderRadius: '6px',
-                          background: 'rgba(148,163,184,0.15)'
-                        }}
-                      >
+                      <p className="profile-admin-reply">
                         <strong>Admin javobi ({authorLabel} uchun):</strong>{' '}
                         {rev.adminReply}
                       </p>
                     )}
 
                     {isAdmin && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: '8px',
-                          flexWrap: 'wrap',
-                          marginTop: '8px'
-                        }}
-                      >
+                      <div className="profile-reply-row">
                         <input
                           type="text"
                           className="profile-input"
@@ -424,8 +481,7 @@ function Profile({ user, setUser, isAdmin }) {
                         />
                         <button
                           type="button"
-                          className="profile-save-btn"
-                          style={{ width: 'auto', padding: '8px 14px', marginTop: 0 }}
+                          className="profile-save-btn profile-reply-btn"
                           onClick={() => handleAdminReplySave(rev.id, authorLabel)}
                         >
                           Javob yozish
@@ -433,27 +489,14 @@ function Profile({ user, setUser, isAdmin }) {
                       </div>
                     )}
 
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        fontSize: '12px',
-                        marginTop: '8px'
-                      }}
-                    >
+                    <div className="profile-review-meta">
                       <span>{rev.date || ''}</span>
                       <button
                         type="button"
+                        className="profile-delete-btn"
                         onClick={() => handleDeleteReview(rev.id)}
-                        style={{
-                          background: 'none',
-                          border: 'none',
-                          color: '#ef4444',
-                          cursor: 'pointer',
-                          fontWeight: 600
-                        }}
                       >
-                        O'chirish
+                        O&apos;chirish
                       </button>
                     </div>
                   </div>

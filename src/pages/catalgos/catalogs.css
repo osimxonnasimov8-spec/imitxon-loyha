@@ -155,6 +155,7 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 24px;
+  width: 100%;
 }
 
 .catalgos .card {
@@ -483,5 +484,44 @@
   .catalgos * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.catalgos.wishlist-page {
+  background: #f8fafc;
+}
+
+.app.dark .catalgos.wishlist-page {
+  background: #090d16;
+}
+
+.catalgos.wishlist-page::before,
+.catalgos.wishlist-page::after {
+  content: none;
+  display: none;
+}
+
+.wishlist-heart-icon {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.catalgos .cards {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 24px;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .catalgos .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .catalgos .cards {
+    grid-template-columns: 1fr !important;
   }
 }

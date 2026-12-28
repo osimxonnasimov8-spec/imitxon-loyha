@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import './cart.css'
 
@@ -23,29 +23,133 @@ function formatMoney(num) {
   return Number.isInteger(num) ? `${num}$` : `${num.toFixed(2)}$`
 }
 
+function normalizeCartItems(items = []) {
+  const map = new Map()
+
+  items.forEach((item, index) => {
+    const key = String(item.id ?? `${item.name}-${index}`)
+    const qty = Math.max(1, Number(item.qty) || 1)
+    const existing = map.get(key)
+
+    if (existing) {
+      existing.qty += qty
+    } else {
+      map.set(key, { ...item, qty })
+    }
+  })
+
+  return Array.from(map.values())
+}
+
+function sanitizeName(value) {
+  return value.replace(/[^A-Za-zА-Яа-яЁёЎўҚқҒғҲҳʻ’'\-\s]/g, '').slice(0, 15)
+}
+
+function sanitizePhone(value) {
+  const cleaned = value.replace(/[^\d+]/g, '')
+  if (!cleaned) return ''
+  const withoutExtraPlus = cleaned.startsWith('+')
+    ? `+${cleaned.slice(1).replace(/\+/g, '')}`
+    : cleaned.replace(/\+/g, '')
+  return withoutExtraPlus.slice(0, 16)
+}
+
 function Cart({ cart = [], setCart }) {
   const navigate = useNavigate()
-  const currentUser = JSON.parse(localStorage.getItem('user') || '{}')
+  const undoTimerRef = useRef(null)
+  const navTimerRef = useRef(null)
 
-  const [firstName, setFirstName] = useState(currentUser.firstName || '')
-  const [lastName, setLastName] = useState(currentUser.lastName || '')
-  const [phone, setPhone] = useState(currentUser.phone || '')
+  const currentUser = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}')
+    } catch (_) {
+      return {}
+    }
+  }, [])
+
+  const [firstName, setFirstName] = useState(
+    sanitizeName(currentUser.firstName || '')
+  )
+  const [lastName, setLastName] = useState(
+    sanitizeName(currentUser.lastName || '')
+  )
+  const [phone, setPhone] = useState(sanitizePhone(currentUser.phone || ''))
   const [promoInput, setPromoInput] = useState('')
   const [appliedPromo, setAppliedPromo] = useState(null)
   const [promoError, setPromoError] = useState('')
+  const [removedItem, setRemovedItem] = useState(null)
+  const [orderError, setOrderError] = useState('')
+  const [orderNotice, setOrderNotice] = useState('')
 
-  const subtotal = cart.reduce((sum, item) => sum + getItemNumericPrice(item), 0)
+  const groupedCart = useMemo(() => normalizeCartItems(cart), [cart])
+
+  const totalCount = useMemo(
+    () => groupedCart.reduce((sum, item) => sum + (Number(item.qty) || 1), 0),
+    [groupedCart]
+  )
+
+  const subtotal = useMemo(
+    () =>
+      groupedCart.reduce(
+        (sum, item) => sum + getItemNumericPrice(item) * (Number(item.qty) || 1),
+        0
+      ),
+    [groupedCart]
+  )
+
   const discountAmount = appliedPromo
     ? (subtotal * appliedPromo.percent) / 100
     : 0
   const finalTotal = Math.max(0, subtotal - discountAmount)
 
-  const handleRemove = (id) => {
-    const updated = cart.filter((item) => item.id !== id)
-    if (typeof setCart === 'function') {
-      setCart(updated)
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+      if (navTimerRef.current) clearTimeout(navTimerRef.current)
     }
-    localStorage.setItem('cart', JSON.stringify(updated))
+  }, [])
+
+  const commitCart = (nextList) => {
+    if (typeof setCart === 'function') {
+      setCart(nextList)
+    }
+    localStorage.setItem('cart', JSON.stringify(nextList))
+  }
+
+  const handleQtyChange = (id, delta) => {
+    setOrderError('')
+    const next = groupedCart
+      .map((item) => {
+        if (item.id !== id) return item
+        const nextQty = (Number(item.qty) || 1) + delta
+        return nextQty > 0 ? { ...item, qty: nextQty } : null
+      })
+      .filter(Boolean)
+
+    commitCart(next)
+  }
+
+  const handleRemove = (id) => {
+    setOrderError('')
+    const target = groupedCart.find((item) => item.id === id)
+    const updated = groupedCart.filter((item) => item.id !== id)
+    commitCart(updated)
+
+    if (target) {
+      setRemovedItem(target)
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+      undoTimerRef.current = setTimeout(() => {
+        setRemovedItem(null)
+      }, 4500)
+    }
+  }
+
+  const handleUndoRemove = () => {
+    if (!removedItem) return
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+    const restored = normalizeCartItems([removedItem, ...groupedCart])
+    commitCart(restored)
+    setRemovedItem(null)
   }
 
   const handleApplyPromo = () => {
@@ -67,28 +171,42 @@ function Cart({ cart = [], setCart }) {
 
   const handleOrderAll = (e) => {
     e.preventDefault()
+    setOrderError('')
+    setOrderNotice('')
 
-    if (cart.length === 0) {
-      alert("Savatchangiz bo'sh!")
+    if (groupedCart.length === 0) {
+      setOrderError("Savatchangiz bo'sh!")
       return
     }
 
-    if (!firstName.trim() || !lastName.trim() || !phone.trim()) {
-      alert("Iltimos, ism, familiya va telefon raqamingizni to'liq kiriting!")
+    const cleanFirst = firstName.trim().slice(0, 15)
+    const cleanLast = lastName.trim().slice(0, 15)
+    const cleanPhone = phone.replace(/\D/g, '')
+
+    if (!cleanFirst || !cleanLast || cleanPhone.length < 9) {
+      setOrderError("Iltimos, ism, familiya va to'g'ri telefon raqamini kiriting!")
       return
     }
 
-    const fullName = `${firstName.trim()} ${lastName.trim()}`
-    const oldOrders = JSON.parse(localStorage.getItem('orders') || '[]')
+    const fullName = `${cleanFirst} ${cleanLast}`
+    let oldOrders = []
+    try {
+      oldOrders = JSON.parse(localStorage.getItem('orders') || '[]')
+    } catch (_) {
+      oldOrders = []
+    }
+
     const multiplier = appliedPromo ? (100 - appliedPromo.percent) / 100 : 1
 
-    const newOrders = cart.map((item, index) => {
-      const itemFinalPrice = getItemNumericPrice(item) * multiplier
+    const newOrders = groupedCart.map((item, index) => {
+      const qty = Number(item.qty) || 1
+      const itemFinalPrice = getItemNumericPrice(item) * qty * multiplier
       return {
         id: Date.now() + index,
         suitName: appliedPromo
-          ? `${item.name} (${appliedPromo.code} -${appliedPromo.percent}%)`
-          : item.name,
+          ? `${item.name} x${qty} (${appliedPromo.code} -${appliedPromo.percent}%)`
+          : `${item.name} x${qty}`,
+        qty,
         price: formatMoney(itemFinalPrice),
         promoCode: appliedPromo ? appliedPromo.code : null,
         customerName: fullName,
@@ -101,27 +219,53 @@ function Cart({ cart = [], setCart }) {
 
     localStorage.setItem('orders', JSON.stringify([...newOrders, ...oldOrders]))
 
-    if (typeof setCart === 'function') {
-      setCart([])
-    }
-    localStorage.setItem('cart', JSON.stringify([]))
+    commitCart([])
+    setRemovedItem(null)
     setAppliedPromo(null)
     setPromoInput('')
-    alert("Buyurtmangiz qabul qilindi!")
-    navigate('/orders')
+    setOrderNotice("Buyurtmangiz qabul qilindi!")
+
+    if (navTimerRef.current) clearTimeout(navTimerRef.current)
+    navTimerRef.current = setTimeout(() => {
+      navigate('/orders')
+    }, 600)
   }
 
   return (
     <div className="container cart-page">
-      <h1 className="title">Savatcha ({cart.length})</h1>
+      <h1 className="title">Savatcha ({totalCount})</h1>
 
-      {cart.length === 0 ? (
-        <p className="empty-cart">Savatchangizda hozircha mahsulot yo'q.</p>
+      {orderNotice && (
+        <div className="cart-notice" role="status">
+          {orderNotice}
+        </div>
+      )}
+
+      {removedItem && (
+        <div className="cart-undo-bar">
+          <span>
+            <strong>{removedItem.name}</strong> savatchadan o&apos;chirildi.
+          </span>
+          <button
+            type="button"
+            className="cart-undo-btn"
+            onClick={handleUndoRemove}
+          >
+            Qaytarish
+          </button>
+        </div>
+      )}
+
+      {groupedCart.length === 0 ? (
+        <p className="empty-cart">Savatchangizda hozircha mahsulot yo&apos;q.</p>
       ) : (
         <div className="cart-content">
           <div className="cart-list">
-            {cart.map((item) => {
-              const itemPrice = getItemNumericPrice(item)
+            {groupedCart.map((item) => {
+              const qty = Number(item.qty) || 1
+              const unitPrice = getItemNumericPrice(item)
+              const rowTotal = unitPrice * qty
+
               return (
                 <div className="cart-item" key={item.id}>
                   <div className="cart-info">
@@ -129,7 +273,13 @@ function Cart({ cart = [], setCart }) {
                     <div>
                       <h3>{item.name}</h3>
                       <p>
-                        {item.category} — <strong>{formatMoney(itemPrice)}</strong>
+                        {item.category} — <strong>{formatMoney(rowTotal)}</strong>
+                        {qty > 1 && (
+                          <span className="cart-unit-price">
+                            {' '}
+                            ({formatMoney(unitPrice)} / dona)
+                          </span>
+                        )}
                         {item.discount > 0 && (
                           <span className="cart-discount-tag">
                             {' '}
@@ -140,53 +290,88 @@ function Cart({ cart = [], setCart }) {
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="del-btn"
-                    onClick={() => handleRemove(item.id)}
-                  >
-                    O'chirish
-                  </button>
+                  <div className="cart-actions">
+                    <div className="qty-control">
+                      <button
+                        type="button"
+                        className="qty-btn"
+                        onClick={() => handleQtyChange(item.id, -1)}
+                        aria-label="Kamaytirish"
+                      >
+                        -
+                      </button>
+                      <span className="qty-value">{qty}</span>
+                      <button
+                        type="button"
+                        className="qty-btn"
+                        onClick={() => handleQtyChange(item.id, 1)}
+                        aria-label="Ko'paytirish"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="del-btn"
+                      onClick={() => handleRemove(item.id)}
+                    >
+                      O&apos;chirish
+                    </button>
+                  </div>
                 </div>
               )
             })}
           </div>
 
-          <form className="cart-order-form" onSubmit={handleOrderAll}>
+          <form className="cart-order-form" onSubmit={handleOrderAll} noValidate>
             <h3>Buyurtmani rasmiylashtirish</h3>
 
             <input
               type="text"
-              className="admin-inp"
-              placeholder="Ismingiz"
+              className="admin-inp cart-compact-inp"
+              placeholder="Ismingiz (max 15)"
+              maxLength={15}
               value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
+              onChange={(e) => {
+                setFirstName(sanitizeName(e.target.value))
+                if (orderError) setOrderError('')
+              }}
               required
             />
 
             <input
               type="text"
-              className="admin-inp"
-              placeholder="Familiyangiz"
+              className="admin-inp cart-compact-inp"
+              placeholder="Familiyangiz (max 15)"
+              maxLength={15}
               value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
+              onChange={(e) => {
+                setLastName(sanitizeName(e.target.value))
+                if (orderError) setOrderError('')
+              }}
               required
             />
 
             <input
               type="tel"
-              className="admin-inp"
-              placeholder="Telefon raqamingiz (+998 90 123 45 67)"
+              inputMode="numeric"
+              className="admin-inp cart-compact-inp"
+              placeholder="Telefon (faqat raqam)"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                setPhone(sanitizePhone(e.target.value))
+                if (orderError) setOrderError('')
+              }}
               required
             />
 
             <div className="promo-row">
               <input
                 type="text"
-                className="admin-inp promo-inp"
-                placeholder="Promokod (AURA10, ROYAL20)"
+                className="admin-inp promo-inp cart-compact-inp"
+                placeholder="Promokod"
+                maxLength={12}
                 value={promoInput}
                 onChange={(e) => setPromoInput(e.target.value)}
               />
@@ -195,7 +380,7 @@ function Cart({ cart = [], setCart }) {
                 className="promo-apply-btn"
                 onClick={handleApplyPromo}
               >
-                Qo'llash
+                Qo&apos;llash
               </button>
             </div>
 
@@ -203,17 +388,23 @@ function Cart({ cart = [], setCart }) {
 
             {appliedPromo && (
               <p className="promo-success">
-                ✅ <strong>{appliedPromo.code}</strong> qo'llandi (-
+                <strong>{appliedPromo.code}</strong> qo&apos;llandi (-
                 {appliedPromo.percent}% chegirma: -{formatMoney(discountAmount)})
               </p>
             )}
 
+            {orderError && (
+              <p className="promo-error" role="alert">
+                {orderError}
+              </p>
+            )}
+
             <div className="cart-summary">
-              <p>Mahsulotlar: {formatMoney(subtotal)}</p>
+              <p>Mahsulotlar ({totalCount} dona): {formatMoney(subtotal)}</p>
               {appliedPromo && (
                 <p>Chegirma: -{formatMoney(discountAmount)}</p>
               )}
-              <h4>Jami to'lov: {formatMoney(finalTotal)}</h4>
+              <h4>Jami to&apos;lov: {formatMoney(finalTotal)}</h4>
             </div>
 
             <button type="submit" className="btn">

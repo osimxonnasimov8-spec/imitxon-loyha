@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { FaEye, FaEyeSlash } from 'react-icons/fa'
 import { API_URL } from '../../config/api'
 import '../signup/signup.css'
 
@@ -89,8 +90,9 @@ function Login({ setUser }) {
             type="button"
             className="eye-btn"
             onClick={() => setShowPass(!showPass)}
+            aria-label={showPass ? 'Parolni yashirish' : "Parolni ko'rsatish"}
           >
-            {showPass ? '🙈' : '👁️'}
+            {showPass ? <FaEyeSlash /> : <FaEye />}
           </button>
         </div>
 

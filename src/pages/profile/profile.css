@@ -422,3 +422,106 @@
     font-size: 13px;
   }
 }
+
+.profile-badge-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.profile-inline-icon {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.profile-review-form {
+  margin-bottom: 16px;
+}
+
+.profile-reviews-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-review-card {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.profile-review-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.profile-star {
+  width: 14px;
+  height: 14px;
+  color: #94a3b8;
+}
+
+.profile-star.is-filled {
+  color: #f0cf6b;
+  fill: #f0cf6b;
+}
+
+.profile-review-product {
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 4px;
+}
+
+.profile-review-text {
+  margin: 8px 0;
+}
+
+.profile-admin-reply {
+  margin: 6px 0;
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.15);
+}
+
+.profile-reply-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.profile-reply-btn {
+  width: auto;
+  padding: 8px 14px;
+  margin-top: 0;
+}
+
+.profile-review-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.profile-delete-btn {
+  background: none;
+  border: none;
+  color: #ef4444;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.profile-compact-input {
+  height: 40px;
+  padding: 8px 12px;
+  font-size: 13.5px;
+}
